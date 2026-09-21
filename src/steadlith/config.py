@@ -603,7 +603,9 @@ def adopt_legacy_config(
         base_dir=source_path.parent,
         config_path=source_path,
     )
-    rendered = render_config(config, adopted=True)
+    # The new configuration and its journal reserve different paths from the source.
+    adopted = replace(config, config_path=destination_path).validate()
+    rendered = render_config(adopted, adopted=True)
     try:
         with destination_path.open("x", encoding="utf-8", newline="\n") as handle:
             handle.write(rendered)
