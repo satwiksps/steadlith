@@ -112,6 +112,7 @@ Source rules:
 - Files must be valid UTF-8 text without an early NUL byte.
 - Source content is checked for mutation while it is read.
 - Steadlith-managed config, cache, index, SQLite sidecars, manifest mirrors, journals, and receipt directories are excluded unconditionally.
+- A recursive exclusion such as `docs/**/draft.md` matches both `docs/draft.md` and `docs/topic/draft.md`. Preview the resulting scope with `steadlith plan` before applying deletions.
 - Supported suffixes include common Markdown, reStructuredText, source code, web, configuration, tabular, and SQL text formats. Unsupported and binary suffixes are skipped.
 
 ## Environment variables

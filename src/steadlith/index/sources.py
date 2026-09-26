@@ -83,10 +83,31 @@ def _require_below_base(path: Path, base_dir: Path) -> Path:
     return resolved
 
 
+def _matches_recursive_glob(relative: str, pattern: str) -> bool:
+    """Match ** against zero or more path components, including between names."""
+
+    parts = relative.split("/")
+    # Keep the possible next positions instead of expanding every combination
+    # of optional directories when a pattern contains several ** components.
+    positions = {0}
+    for component in pattern.split("/"):
+        if component == "**":
+            positions = set(range(min(positions), len(parts) + 1))
+        else:
+            positions = {
+                i + 1 for i in positions if i < len(parts) and fnmatch.fnmatch(parts[i], component)
+            }
+            if not positions:
+                return False
+    return len(parts) in positions
+
+
 def _is_excluded(path: Path, base_dir: Path, patterns: Sequence[str]) -> bool:
     relative = _relative_id(path, base_dir)
     for configured in patterns:
         pattern = configured.replace("\\", "/")
+        if "/**/" in pattern and _matches_recursive_glob(relative, pattern):
+            return True
         variants = [pattern]
         # Python's fnmatch treats ``**/`` as requiring at least one directory,
         # while source-glob users reasonably expect it to match zero or more.
