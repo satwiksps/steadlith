@@ -497,9 +497,8 @@ def compact_index(
 def verify_index(config: SteadlithConfig) -> tuple[bool, tuple[str, ...]]:
     config.validate()
     database = config.resolve(config.index.database)
-    with SQLiteIndex(database, readonly=True) as index, index.read_snapshot():
-        _, problems = index.verify()
-        payload = index.get_manifest_payload()
+    with SQLiteIndex(database, readonly=True) as index:
+        payload, problems = index.verify_with_manifest()
     if payload is None:
         return not problems, problems
 

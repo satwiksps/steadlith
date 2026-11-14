@@ -751,13 +751,20 @@ class SQLiteIndex:
             raise BackendError(f"Could not compact index: {exc}") from exc
 
     def verify(self) -> tuple[bool, tuple[str, ...]]:
+        _, problems = self.verify_with_manifest()
+        return not problems, problems
+
+    def verify_with_manifest(self) -> tuple[Mapping[str, Any] | None, tuple[str, ...]]:
+        """Return the manifest used for verification and any consistency problems."""
+
         with self.read_snapshot():
             return self._verify()
 
-    def _verify(self) -> tuple[bool, tuple[str, ...]]:
+    def _verify(self) -> tuple[Mapping[str, Any] | None, tuple[str, ...]]:
         connection = self._connection
         if connection is None:
-            return False, ("index does not exist",)
+            return None, ("index does not exist",)
+        payload: Mapping[str, Any] | None = None
         problems: list[str] = []
         try:
             meta = {
@@ -773,6 +780,7 @@ class SQLiteIndex:
                     decoded = json.loads(raw_manifest)
                     if not isinstance(decoded, Mapping):
                         raise ValueError("manifest root is not an object")
+                    payload = decoded
                     manifest = CorpusManifest.from_dict(decoded)
                 except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
                     problems.append(f"manifest is invalid: {exc}")
@@ -973,4 +981,4 @@ class SQLiteIndex:
             raise BackendError(f"Could not verify SQLite index: {exc}") from exc
         except (TypeError, ValueError, OverflowError) as exc:
             problems.append(f"index contains invalid scalar data: {exc}")
-        return not problems, tuple(problems)
+        return payload, tuple(problems)

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
+from contextlib import closing
 from io import BytesIO, TextIOWrapper
 from pathlib import Path
 
@@ -86,6 +88,26 @@ def test_status_rejects_corrupt_index_without_mutating_it(
     payload = json.loads(capsys.readouterr().out)
     assert payload["error_type"] == "BackendError"
     assert database.read_bytes() == original
+
+
+@pytest.mark.parametrize("stored", ["{", "[]"])
+def test_verify_reports_malformed_stored_manifest_as_mismatch(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], stored: str
+) -> None:
+    config = tmp_path / "steadlith.toml"
+    assert main(["init", "-c", str(config)]) == ExitCode.SUCCESS
+    (tmp_path / "README.md").write_text("indexed text", encoding="utf-8")
+    assert main(["index", "-c", str(config)]) == ExitCode.SUCCESS
+    capsys.readouterr()
+
+    with closing(sqlite3.connect(tmp_path / ".steadlith" / "index.sqlite3")) as connection:
+        connection.execute("UPDATE index_meta SET value = ? WHERE key = 'manifest_json'", (stored,))
+        connection.commit()
+
+    assert main(["verify", "-c", str(config), "--json"]) == ExitCode.VERIFICATION_MISMATCH
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["valid"] is False
+    assert any("manifest is invalid" in problem for problem in payload["problems"])
 
 
 def test_init_json_is_machine_readable(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
