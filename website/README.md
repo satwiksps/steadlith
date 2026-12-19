@@ -12,13 +12,21 @@ npm ci
 npm run dev
 ```
 
-Before committing a change:
+Run the same checks as CI and release validation with Node.js 24 and npm 11.
 
 ```bash
+npm ci
+npm audit --audit-level=high
 npm run lint
 npm run typecheck
 npm run build
+npm run smoke
 ```
+
+If an audit fails, use `npm explain <package>` to trace the affected dependency.
+For compatible transitive updates, run `npm audit fix --package-lock-only` and review
+the lockfile diff. Update any affected direct pins in `package.json`, keeping
+`next` and `eslint-config-next` in sync. Rerun the full sequence from `npm ci`.
 
 ## Deploying to Vercel
 

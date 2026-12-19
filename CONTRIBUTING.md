@@ -69,6 +69,7 @@ npm audit --audit-level=high
 npm run lint
 npm run typecheck
 npm run build
+npm run smoke
 ```
 
 Document commands you ran in the pull request. If a check is intentionally omitted, say why.
