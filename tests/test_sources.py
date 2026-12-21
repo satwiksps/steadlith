@@ -60,6 +60,31 @@ def test_sources_cannot_escape_the_configuration_directory(tmp_path: Path) -> No
         discover_sources(base_dir=project, includes=("../secret.md",))
 
 
+def test_recursive_exclude_matches_zero_or_more_intermediate_directories(tmp_path: Path) -> None:
+    for relative in (
+        "docs/draft.md",
+        "docs/a/b/draft.md",
+        "docs/a/b/drafts/note.md",
+        "docs/drafts/a/b/note.md",
+        "docs/guide.md",
+        "other/draft.md",
+    ):
+        source = tmp_path / relative
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("example", encoding="utf-8")
+
+    paths = discover_sources(
+        base_dir=tmp_path,
+        includes=("**/*.md",),
+        excludes=("docs/**/draft.md", "docs/**/drafts/**/*.md"),
+    )
+
+    assert [path.relative_to(tmp_path).as_posix() for path in paths] == [
+        "docs/guide.md",
+        "other/draft.md",
+    ]
+
+
 def test_source_symlink_cannot_escape_the_configuration_directory(tmp_path: Path) -> None:
     project = tmp_path / "project"
     project.mkdir()

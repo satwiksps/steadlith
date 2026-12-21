@@ -157,3 +157,20 @@ def test_explicit_adoption_applies_v02_defaults_to_a_custom_config_name(tmp_path
     assert adopted.store.cache == _legacy_wire.LEGACY_CACHE_PATH
     assert adopted.index.database == _legacy_wire.LEGACY_INDEX_PATH
     assert adopted.sources.exclude == _legacy_wire.LEGACY_SOURCE_EXCLUDE
+
+
+@pytest.mark.parametrize(
+    "reserved_path",
+    ["steadlith.toml", "steadlith.toml.migration.json"],
+)
+def test_adoption_checks_state_paths_against_new_config_before_writing(
+    tmp_path: Path, reserved_path: str
+) -> None:
+    source = tmp_path / "cairn.toml"
+    source.write_text(f'[store]\ncache = "{reserved_path}"\n', encoding="utf-8")
+    destination = tmp_path / "steadlith.toml"
+
+    with pytest.raises(ConfigError, match="State paths overlap"):
+        adopt_legacy_config(source, destination)
+
+    assert not destination.exists()

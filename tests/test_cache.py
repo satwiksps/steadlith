@@ -27,6 +27,28 @@ def test_cache_get_many_deduplicates_keys_and_returns_hits(tmp_path: Path) -> No
         assert cache.get_many([key, key]) == {key: pytest.approx((1.0, 0.0))}
 
 
+def test_cache_stats_count_distinct_model_and_parameter_pairs(tmp_path: Path) -> None:
+    with Cache(tmp_path / "cache.sqlite3") as cache:
+        cache.put("first", "provider:model", "params", [1.0])
+        cache.put("second", "provider:model", "params", [1.0])
+        cache.put("first", "provider", "model:params", [1.0])
+        assert cache.stats().models == 2
+
+
+def test_cache_token_count_must_fit_sqlite_before_writing_a_batch(tmp_path: Path) -> None:
+    with Cache(tmp_path / "cache.sqlite3") as cache:
+        with pytest.raises(BackendError, match="token count"):
+            cache.put_many(
+                [
+                    ("a", "model", "params", [1.0], 2**63 - 1),
+                    ("b", "model", "params", [1.0], 2**63),
+                ]
+            )
+        assert cache.stats().entries == 0
+        cache.put("a", "model", "params", [1.0], token_count=2**63 - 1)
+        assert cache.stats().entries == 1
+
+
 def test_cache_get_many_batches_above_sqlite_parameter_limit(tmp_path: Path) -> None:
     keys = [(f"chunk-{index}", "model", "params") for index in range(334)]
     statements: list[str] = []
@@ -68,6 +90,13 @@ def test_cache_prune_rejects_negative_limits(tmp_path: Path, argument: dict[str,
     with Cache(tmp_path / "cache.sqlite3") as cache:
         with pytest.raises(ValueError, match="non-negative"):
             cache.prune(**argument)
+
+
+def test_cache_prune_handles_cutoff_before_minimum_date(tmp_path: Path) -> None:
+    with Cache(tmp_path / "cache.sqlite3") as cache:
+        cache.put("a", "model", "params", [1.0])
+        assert cache.prune(max_age_days=10**10) == 0
+        assert cache.prune(max_age_days=10**10, max_entries=0) == 1
 
 
 def test_cache_prune_removes_only_expired_and_oldest_entries(tmp_path: Path) -> None:

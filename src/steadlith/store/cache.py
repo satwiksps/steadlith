@@ -25,6 +25,7 @@ SCHEMA_VERSION = 1
 MAX_IMPORT_BYTES = 512 * 1024 * 1024
 MAX_IMPORT_LINE_BYTES = 4 * 1024 * 1024
 MAX_VECTOR_DIMENSIONS = 65_536
+_MAX_SQLITE_INTEGER = 2**63 - 1
 
 
 def _decode_vector(payload: bytes, dimensions: int) -> tuple[float, ...]:
@@ -333,8 +334,8 @@ class Cache:
                 for value in (chunk_hash, model_id, params_hash)
             ):
                 raise BackendError("Cache identity fields must be non-empty strings")
-            if type(token_count) is not int or token_count < 0:
-                raise BackendError("Cached token count must be a non-negative integer")
+            if type(token_count) is not int or not 0 <= token_count <= _MAX_SQLITE_INTEGER:
+                raise BackendError("Cached token count must be a non-negative SQLite integer")
             try:
                 values = tuple(float(value) for value in vector)
             except (TypeError, ValueError, OverflowError) as exc:
@@ -406,7 +407,9 @@ class Cache:
                     """
                     SELECT COUNT(*) AS entries,
                            COUNT(DISTINCT chunk_hash) AS chunks,
-                           COUNT(DISTINCT model_id || ':' || params_hash) AS models,
+                           (SELECT COUNT(*) FROM (
+                               SELECT DISTINCT model_id, params_hash FROM embeddings
+                           )) AS models,
                            COALESCE(SUM(LENGTH(vector)), 0) AS bytes
                     FROM embeddings
                     """
@@ -429,8 +432,10 @@ class Cache:
             raise ValueError("max_entries must be a non-negative integer")
         removed = 0
         with self.transaction() as connection:
-            if max_age_days is not None:
-                cutoff = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).isoformat()
+            now = datetime.now(timezone.utc)
+            # Older cutoffs precede every timestamp representable by datetime.
+            if max_age_days is not None and max_age_days < now.toordinal():
+                cutoff = (now - timedelta(days=max_age_days)).isoformat(timespec="microseconds")
                 cursor = connection.execute(
                     "DELETE FROM embeddings WHERE accessed_at < ?", (cutoff,)
                 )
@@ -561,7 +566,10 @@ class Cache:
                         if any(not math.isfinite(value) for value in vector):
                             raise ValueError("vector values must be finite")
                         token_count = item.get("token_count", 0)
-                        if type(token_count) is not int or not 0 <= token_count <= 2**63 - 1:
+                        if (
+                            type(token_count) is not int
+                            or not 0 <= token_count <= _MAX_SQLITE_INTEGER
+                        ):
                             raise ValueError("token_count must be a non-negative SQLite integer")
                         rows.append(
                             (

@@ -6,6 +6,14 @@ All notable changes to Steadlith are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Update Next.js and the website lockfile to resolve dependency audit failures in CI and release validation.
+- Match zero intermediate directories in recursive source exclusions such as `docs/**/draft.md`.
+- Validate the destination configuration and migration journal against existing state paths before legacy adoption writes a file.
+- Report an unreadable JSON manifest in SQLite as a verification mismatch with exit code 2.
+- Count distinct cache model and parameter pairs correctly, reject token counts outside SQLite's integer range, and handle retention periods longer than the calendar range.
+
 ## [1.0.1] - 2026-09-05
 
 ### Fixed
